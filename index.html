@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1f3a5f">
+<title>المخزن</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" media="print" onload="this.media='all'">
+<style>
+html{background:#1f3a5f}
+:root{--ink:#1f3a5f;--acc:#e0a526;--bg:#f3f4f7;--card:#fff;--tx:#1b2330;--mut:#6b7686;--bad:#c0392b;--ok:#1e8a5a;--bd:#dde1e8}
+@media(prefers-color-scheme:dark){:root{--bg:#121820;--card:#1b2430;--tx:#e8ecf2;--mut:#93a0b2;--bd:#2c3846}}
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo,Tahoma,sans-serif;background:var(--bg);color:var(--tx);padding-bottom:70px}
+header{background:var(--ink);color:#fff;padding:14px 16px;font-weight:900;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+header small{font-weight:400;font-size:12px;opacity:.8}
+main{max-width:760px;margin:auto;padding:14px}
+nav{position:fixed;bottom:0;right:0;left:0;background:var(--card);border-top:1px solid var(--bd);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:12px 2px;font:700 13px Cairo,Tahoma;color:var(--mut)}
+nav button.on{color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
+@media(prefers-color-scheme:dark){nav button.on{color:var(--acc)}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
+.big{font-size:30px;font-weight:900;margin:4px 0}
+.mut{color:var(--mut);font-size:13px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;overflow:auto}
+.tabs button{white-space:nowrap}
+input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);font:16px Cairo,Tahoma;margin:4px 0 10px}
+button.b{background:var(--ink);color:#fff;border:0;border-radius:8px;padding:11px 16px;font:700 15px Cairo,Tahoma}
+button.b.s{background:none;color:var(--ink);border:1px solid var(--ink)}
+button.b.a{background:var(--acc);color:#1b2330}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--bd)}
+.row:last-child{border:0}
+.low{color:var(--bad);font-weight:700}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:8px 4px;border-bottom:1px solid var(--bd);text-align:right}
+#reader{width:100%;max-width:420px;margin:auto}
+.sgl{margin:-6px 0 8px}.sgl div{padding:10px;border:1px solid var(--bd);border-top:0;background:var(--card);cursor:pointer}.sgl div:first-child{border-top:1px solid var(--bd);border-radius:8px 8px 0 0}.sgl div:last-child{border-radius:0 0 8px 8px}.ch{display:inline-block;border:1px solid var(--bd);border-radius:16px;padding:4px 12px;margin:0 0 8px 6px;background:transparent;color:inherit;font:13px Cairo,Tahoma;cursor:pointer}.hide{display:none}.sr{display:flex;gap:6px;align-items:flex-start}.sr button{margin-top:4px;height:46px}
+</style>
+</head>
+<body>
+<header><span>المخزن <small id="st"></small></span><button id="lo" class="hide" onclick="logout()" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:8px;padding:4px 10px;font:12px Cairo,Tahoma"></button></header>
+<main id="app"><div class="card">جاري التحميل...</div></main>
+<nav id="nav"></nav>
+<script>
+const $=s=>document.querySelector(s);
+let U=null,S={items:[],moves:[],users:[],ts:0},cfg={url:''},view='dash',dtab=0,sel=null,q='',scanner=null,mSel=null,SG={};
+try{S=JSON.parse(localStorage.inv)||S;cfg=JSON.parse(localStorage.cfg)||cfg}catch(e){}
+S.users=S.users||[];const adm=()=>!!U&&U.role=='admin';
+const nrm=s=>String(s||'').toLowerCase().replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').trim();
+const e=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const qty=id=>S.moves.reduce((a,m)=>m.id==id?a+(m.t=='in'?m.q:-m.q):a,0);
+const f=n=>(Math.round(n*100)/100).toLocaleString('ar-EG');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const pk=i=>Math.max(1,+i.pk||1),pn=i=>i.pn||'علبة',bu=i=>i.bu||'قطعة';
+const bcs=i=>[{c:i.code,u:'p'}].concat(i.code2?[{c:i.code2,u:'k'}]:[],i.more||[]).filter(x=>x.c);
+const allc=i=>bcs(i).map(x=>x.c).join(' ');
+const find=c=>{c=String(c).trim();return c?S.items.find(i=>bcs(i).some(x=>x.c==c)):null};
+const unitOf=(i,c)=>{const x=bcs(i).find(y=>y.c==String(c).trim());return x&&x.u=='k'&&pk(i)>1?'k':'p'};
+const pp=i=>i.priceP||i.price*pk(i);
+function fq(i,n){const k=pk(i),s=n<0?'-':'',a=Math.abs(n);if(k<=1)return s+f(a)+' '+bu(i);
+ const p=Math.trunc(a/k),r=Math.round((a-p*k)*100)/100,t=[];if(p)t.push(f(p)+' '+pn(i));if(r||!p)t.push(f(r)+' '+bu(i));return s+t.join(' و ')}
+function mq(i,m){return m.qu=='k'&&m.qn!=null?f(m.qn)+' '+pn(i):f(m.q)+' '+bu(i)}
+let qrP=null;
+function loadQr(){if(window.Html5Qrcode)return Promise.resolve();if(qrP)return qrP;
+ qrP=new Promise((res,rej)=>{const t=setTimeout(()=>{qrP=null;rej()},12000),sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js';
+  sc.onload=()=>{clearTimeout(t);res()};sc.onerror=()=>{clearTimeout(t);qrP=null;rej()};document.head.appendChild(sc)});return qrP}
+const tf=(u,o,ms)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||8000);return fetch(u,Object.assign({signal:c.signal},o||{})).finally(()=>clearTimeout(t))};
+function save(){S.ts=Date.now();localStorage.inv=JSON.stringify(S);push()}
+async function push(){if(!cfg.url)return;try{await tf(cfg.url+'/inventory.json',{method:'PUT',body:JSON.stringify(S)});$('#st').textContent='متزامن ✓'}catch(x){$('#st').textContent='غير متصل'}}
+async function pull(){if(!cfg.url)return;try{const r=await(await tf(cfg.url+'/inventory.json')).json();
+ if(r&&r.ts>S.ts){S={items:r.items||[],moves:r.moves||[],users:r.users||[],ts:r.ts};localStorage.inv=JSON.stringify(S);gate()}else if(!r){push()}
+ $('#st').textContent='متزامن ✓'}catch(x){$('#st').textContent='غير متصل'}}
+setInterval(()=>{const a=document.activeElement;if(!a||!/INPUT|SELECT/.test(a.tagName))pull()},10000);
+
+/* اقتراحات أثناء الكتابة (من غير سهم) */
+function sg(id,bx,src,cb){const v=$('#'+id).value,b=$('#'+bx);const r=v.trim()?src(nrm(v).split(/\s+/)):[];
+ if(!r.length){b.innerHTML='';return}SG[bx]={cb,r};
+ b.innerHTML=r.slice(0,8).map((x,j)=>`<div onclick="sgp('${bx}',${j})">${e(x.t)} <span class="mut">${e(x.s||'')}</span></div>`).join('')}
+function sgp(bx,j){const o=SG[bx];$('#'+bx).innerHTML='';o.cb(o.r[j])}
+const srcItems=w=>S.items.filter(i=>{const h=nrm(i.name+' '+allc(i));return w.every(x=>h.includes(x))}).map(i=>({k:i.id,t:i.name,s:i.code+' · '+fq(i,qty(i.id))}));
+const srcParty=w=>{const u={};S.moves.forEach(m=>{if(m.p)u[m.p]=1});return Object.keys(u).filter(p=>w.every(x=>nrm(p).includes(x))).map(p=>({k:p,t:p}))};
+
+const tabs=[['dash','الرئيسية'],['items','الأصناف'],['move','وارد/صادر'],['card','بطاقة صنف'],['scan','استعلام'],['rep','تقرير']];
+function nav(){$('#nav').innerHTML=tabs.filter(t=>adm()||t[0]!='rep').map(t=>`<button class="${view==t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('')}
+function go(v){stopScan();view=v;render()}
+function render(){if(!U)return gate();if(!adm()&&view=='rep')view='dash';nav();({dash,items,move,card,scan,rep:repo})[view]()}
+
+function dash(){
+ let cost=0,sale=0;const low=[];
+ S.items.forEach(i=>{const n=qty(i.id);cost+=n*i.cost;sale+=n*i.price;if(n<=(i.min||0))low.push([i,n])});
+ let panels=[
+  ['قيمة المخزون بسعر التكلفة',`<div class="big">${f(cost)} ج</div><div class="mut">${S.items.length} صنف</div>`],
+  ['قيمة المخزون بسعر البيع',`<div class="big">${f(sale)} ج</div>`],
+  ['الربح المتوقع',`<div class="big" style="color:var(--ok)">${f(sale-cost)} ج</div><div class="mut">نسبة الربح ${cost?f((sale-cost)/cost*100):0}%</div>`],
+  ['الأصناف الناقصة',low.length?low.map(([i,n])=>`<div class="row" onclick="sel='${i.id}';go('card')"><span>${e(i.name)}</span><span class="low">${fq(i,n)}</span></div>`).join(''):'<div class="mut">لا توجد أصناف ناقصة</div>']];
+ if(!adm()){panels=[panels[3]];dtab=0}else if(dtab>3)dtab=0;
+ $('#app').innerHTML=(panels.length>1?`<div class="tabs">${panels.map((p,i)=>`<button class="b ${i==dtab?'':'s'}" onclick="dtab=${i};dash()">${p[0]}</button>`).join('')}</div>`:'')+
+ `<div class="card"><div class="mut">${panels[dtab][0]}</div>${panels[dtab][1]}</div>`+
+ (adm()?`<div class="g2"><div class="card"><div class="mut">التكلفة</div><b>${f(cost)}</b></div><div class="card"><div class="mut">البيع</div><b>${f(sale)}</b></div></div>
+ <div class="card"><b>المزامنة بين الأجهزة</b><div class="mut">ألصق رابط Firebase Realtime Database</div>
+ <input id="u" value="${e(cfg.url||'')}" placeholder="https://xxxx-default-rtdb.firebaseio.com" dir="ltr">
+ <button class="b" onclick="cfg.url=$('#u').value.trim().replace(/\\/$/,'');localStorage.cfg=JSON.stringify(cfg);pull().then(push)">حفظ وتزامن</button>
+ <button class="b s" onclick="exp()">نسخة احتياطية</button></div>`+usersCard():`<div class="card"><div class="mut">عدد الأصناف</div><b>${S.items.length}</b></div>`)}
+function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)]));a.download='inventory-backup.json';a.click()}
+
+/* نموذج الصنف (إضافة / تعديل) */
+function itemForm(i,isNew){i=i||{};return `
+ <input id="n" value="${e(i.name||'')}" placeholder="اسم الصنف">
+ <div class="sr"><input id="c" value="${e(i.code||'')}" placeholder="باركود / كود الصنف" inputmode="numeric"><button class="b a" onclick="scanInto(v=>$('#c').value=v)">📷</button></div>
+ <div class="mut">وحدة البيع الأساسية (قطعة / كيلو / لتر / متر ...) — تقدر تكتب أي اسم</div>
+ <input id="bu" value="${e(bu(i))}" oninput="lbl()" placeholder="قطعة">
+ <div>${['قطعة','كيلو','جرام','لتر','متر'].map(u=>`<button type="button" class="ch" onclick="$('#bu').value='${u}';lbl()">${u}</button>`).join('')}</div>
+ <div class="mut">وحدة كبيرة اختيارية (علبة / كرتونة / شيكارة / شوال ...) — سيب الخانتين فاضيين لو مفيش</div>
+ <div>${['علبة','باكيت','كرتونة','شيكارة','شوال'].map(u=>`<button type="button" class="ch" onclick="$('#pn').value='${u}';lbl()">${u}</button>`).join('')}</div>
+ <div class="g2"><input id="pk" type="number" inputmode="numeric" value="${i.pk>1?i.pk:''}" placeholder="عدد القطع في العلبة"><input id="pn" value="${e(i.pn||'')}" oninput="lbl()" placeholder="اسم الوحدة الكبيرة"></div>
+ <div class="sr"><input id="c2" value="${e(i.code2||'')}" placeholder="باركود العلبة (اختياري)" inputmode="numeric"><button class="b a" onclick="scanInto(v=>$('#c2').value=v)">📷</button></div>
+ <div class="g2"><input id="co" type="number" inputmode="decimal" value="${i.cost||''}" placeholder="تكلفة القطعة"><input id="cok" type="number" inputmode="decimal" value="${i.cost&&pk(i)>1?Math.round(i.cost*pk(i)*100)/100:''}" placeholder="تكلفة العلبة"></div>
+ <div class="g2"><input id="p" type="number" inputmode="decimal" value="${i.price||''}" placeholder="بيع القطعة"><input id="pkp" type="number" inputmode="decimal" value="${i.priceP||''}" placeholder="بيع العلبة"></div>
+ <div class="mut">باركودات إضافية لنفس الصنف (مثلاً نفس الصنف بأكتر من باركود)</div><div id="bl">${(i.more||[]).map(bcRow).join('')}</div><button type="button" class="b s" style="margin-bottom:10px" onclick="addBc()">+ إضافة باركود</button>
+ <div class="mut">اكتب سعر القطعة أو العلبة، والتاني يتحسب لوحده.</div>
+ <input id="mi" type="number" inputmode="decimal" value="${i.min||''}" placeholder="حد الطلب (بالقطع)">
+ ${isNew?'<div class="g2"><input id="opk" type="number" inputmode="decimal" placeholder="رصيد أول (علب)"><input id="op" type="number" inputmode="decimal" placeholder="رصيد أول (قطع)"></div>':''}`}
+const bcRow=x=>`<div class="sr bcr"><input class="bci" value="${e(x.c||'')}" placeholder="باركود إضافي" inputmode="numeric"><select class="bcu" style="width:100px"><option value="p">وحدة أساسية</option><option value="k" ${x.u=='k'?'selected':''}>وحدة كبيرة</option></select><button type="button" class="b a" onclick="scanRow(this)">📷</button><button type="button" class="b s" onclick="this.parentNode.remove()">✕</button></div>`;
+function addBc(){$('#bl').insertAdjacentHTML('beforeend',bcRow({c:'',u:'p'}))}
+function scanRow(b){scanInto(v=>{b.parentNode.querySelector('.bci').value=v})}
+function lbl(){const u=$('#bu').value.trim()||'قطعة',n=$('#pn').value.trim()||'الوحدة الكبيرة',P=(id,t)=>{const x=$('#'+id);if(x)x.placeholder=t};
+ P('pk','عدد '+u+' في '+n);P('co','تكلفة ('+u+')');P('cok','تكلفة ('+n+')');P('p','بيع ('+u+')');P('pkp','بيع ('+n+')');P('mi','حد الطلب ('+u+')');P('opk','رصيد أول ('+n+')');P('op','رصيد أول ('+u+')')}
+function readItem(){const k=Math.max(1,+$('#pk').value||1);
+ let cost=+$('#co').value||0,ck=+$('#cok').value||0,price=+$('#p').value||0,pkp=+$('#pkp').value||0;
+ if(!cost&&ck&&k>1)cost=ck/k;if(!price&&pkp&&k>1)price=pkp/k;
+ const more=[...document.querySelectorAll('.bcr')].map(r=>({c:r.querySelector('.bci').value.trim(),u:r.querySelector('.bcu').value})).filter(x=>x.c);
+ return {bu:$('#bu').value.trim()||'قطعة',more,name:$('#n').value.trim(),code:$('#c').value.trim(),code2:$('#c2').value.trim(),pk:k,pn:k>1?($('#pn').value.trim()||'وحدة كبيرة'):'',cost,price,priceP:k>1?pkp:0,min:+$('#mi').value||0}}
+function dupe(d,id){const mine=bcs(d).map(x=>x.c);if(new Set(mine).size<mine.length)return {};
+ return S.items.find(x=>x.id!=id&&bcs(x).some(b=>mine.includes(b.c)))}
+function items(){
+ $('#app').innerHTML=`<input id="q" placeholder="ابحث: اكتب جزء من الاسم أو الكود" value="${e(q)}" oninput="q=this.value;list()" autocomplete="off">
+ ${adm()?`<div class="card"><b>إضافة صنف</b>${itemForm(null,true)}<button class="b a" onclick="addItem()">حفظ الصنف</button></div>`:''}<div class="card" id="lst"></div>`;if(adm())lbl();list();$('#q').focus()}
+function list(){const w=nrm(q).split(/\s+/).filter(Boolean);
+ const l=S.items.filter(i=>{const h=nrm(i.name+' '+allc(i));return w.every(x=>h.includes(x))});
+ $('#lst').innerHTML=l.map(i=>{const n=qty(i.id);return`<div class="row" onclick="sel='${i.id}';go('card')"><div><b>${e(i.name)}</b><div class="mut">${e(i.code)}${pk(i)>1?' · '+pn(i)+' = '+pk(i)+' '+bu(i):''}</div></div><div class="${n<=(i.min||0)?'low':''}" style="text-align:left">${fq(i,n)}</div></div>`}).join('')||'<div class="mut">لا توجد أصناف</div>'}
+function addItem(){if(!adm())return;const d=readItem();if(!d.name||!d.code)return alert('اكتب الاسم والكود');
+ if(dupe(d,null))return alert('فيه باركود مكرر (في الصنف ده أو في صنف تاني)');
+ d.id=uid();S.items.push(d);const op=(+$('#opk').value||0)*d.pk+(+$('#op').value||0);
+ if(op)S.moves.push({id:d.id,t:'in',q:op,qu:'p',qn:op,d:Date.now(),n:'رصيد أول'});save();items()}
+
+/* وارد / صادر */
+function move(){
+ mSel=null;
+ $('#app').innerHTML=`<div class="card"><b>تسجيل حركة</b>
+ <select id="mt" onchange="mtc()"><option value="in">وارد</option><option value="out">صادر</option></select>
+ <div class="sr"><input id="mq" autocomplete="off" placeholder="اكتب جزء من اسم الصنف أو الكود" oninput="mSel=null;mUnits();sg('mq','mqs',srcItems,pickM)"><button class="b a" onclick="scanInto(pickCode)">📷</button></div>
+ <div id="mqs" class="sgl"></div><div id="mf" class="mut" style="margin:0 0 8px"></div>
+ <div class="g2"><input id="mn" type="number" inputmode="decimal" placeholder="الكمية"><select id="mu"><option value="p">وحدة</option></select></div>
+ <span class="mut">تاريخ الحركة</span><input id="md" type="date" value="${ymd(Date.now())}">
+ <input id="mp" autocomplete="off" placeholder="وارد من (مورد)" oninput="sg('mp','mps',srcParty,x=>{$('#mp').value=x.k})"><div id="mps" class="sgl"></div>
+ <input id="mm" placeholder="ملاحظة (اختياري)">
+ <button class="b a" onclick="addMove()">تسجيل</button></div>`;mtc()}
+function mtc(){const o=$('#mt').value=='out';$('#mp').placeholder=o?'صادر إلى (عميل / فرع / جهة)':'وارد من (مورد)'}
+function pickM(x){mSel=x.k;const i=S.items.find(z=>z.id==x.k);$('#mq').value=i.name;mUnits()}
+function pickCode(c){const i=find(c);if(!i)return alert('الباركود '+c+' غير مسجل');pickM({k:i.id});if(unitOf(i,c)=='k')$('#mu').value='k'}
+function mUnits(){const i=S.items.find(z=>z.id==mSel),u=$('#mu'),old=u.value;
+ if(!i){u.innerHTML='<option value="p">وحدة</option>';$('#mf').innerHTML='';return}
+ u.innerHTML=`<option value="p">${e(bu(i))}</option>`+(pk(i)>1?`<option value="k">${e(pn(i))} (${pk(i)} ${e(bu(i))})</option>`:'');
+ if(old=='k'&&pk(i)>1)u.value='k';
+ $('#mf').innerHTML=`${e(i.name)} — الرصيد: <b>${fq(i,qty(i.id))}</b>`}
+function addMove(){const v=$('#mq').value;
+ const i=S.items.find(x=>x.id==mSel)||find(v)||S.items.find(x=>nrm(x.name)==nrm(v));const n=+$('#mn').value;
+ if(!i||!(n>0))return alert('اختار صنف وكمية');const t=$('#mt').value,u=$('#mu').value,qq=u=='k'?n*pk(i):n;
+ if(t=='out'&&qty(i.id)<qq&&!confirm('الكمية أكبر من الرصيد ('+fq(i,qty(i.id))+'). تكمل؟'))return;
+ S.moves.push({id:i.id,t,q:qq,qu:u,qn:n,pr:i.price,cs:i.cost,by:U?U.name:'',d:dt($('#md').value),p:$('#mp').value.trim(),n:$('#mm').value});save();sel=i.id;go('card')}
+
+const dt=v=>v?new Date(v+'T12:00:00').getTime():Date.now();
+const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function editMove(k){if(!adm())return;const m=S.moves[k];if(!m)return;const i=S.items.find(x=>x.id==m.id);
+ const u=m.qu=='k'&&pk(i)>1?'k':'p',n=u=='k'?(m.qn!=null?m.qn:m.q/pk(i)):m.q;
+ $('#app').innerHTML=`<div class="card"><b>تعديل حركة — ${e(i.name)}</b>
+ <select id="mt"><option value="in" ${m.t=='in'?'selected':''}>وارد</option><option value="out" ${m.t=='out'?'selected':''}>صادر</option></select>
+ <div class="g2"><input id="mn" type="number" inputmode="decimal" value="${n}" placeholder="الكمية"><select id="mu"><option value="p" ${u=='p'?'selected':''}>${e(bu(i))}</option>${pk(i)>1?`<option value="k" ${u=='k'?'selected':''}>${e(pn(i))} (${pk(i)} ${e(bu(i))})</option>`:''}</select></div>
+ <span class="mut">تاريخ الحركة</span><input id="md" type="date" value="${ymd(m.d)}">
+ <input id="mp" autocomplete="off" value="${e(m.p||'')}" placeholder="الجهة (صادر إلى / وارد من)" oninput="sg('mp','mps',srcParty,x=>{$('#mp').value=x.k})"><div id="mps" class="sgl"></div>
+ <input id="mm" value="${e(m.n||'')}" placeholder="ملاحظة">
+ <button class="b a" onclick="saveMove(${k})">حفظ</button> <button class="b s" onclick="go('card')">إلغاء</button>
+ <button class="b s" style="color:var(--bad);border-color:var(--bad)" onclick="delMove(${k})">حذف الحركة</button></div>`}
+function saveMove(k){if(!adm())return;const m=S.moves[k],i=S.items.find(x=>x.id==m.id),n=+$('#mn').value;if(!(n>0))return alert('اكتب كمية صحيحة');
+ const u=$('#mu').value;Object.assign(m,{t:$('#mt').value,q:u=='k'?n*pk(i):n,qu:u,qn:n,d:dt($('#md').value),p:$('#mp').value.trim(),n:$('#mm').value});save();go('card')}
+function delMove(k){if(!adm())return;if(confirm('حذف الحركة؟')){S.moves.splice(k,1);save();go('card')}}
+
+
+/* تقرير قيمة الصادر لكل جهة */
+let RP={d:ymd(Date.now()),m:'s',sel:null,names:[],data:{},rg:{},outs:[]};
+const PER=[['d','اليوم'],['w','الأسبوع'],['m','الشهر'],['y','السنة']];
+function range(per,ds){const d=new Date(ds+'T12:00:00');let a,b;
+ if(per=='d'){a=new Date(d);b=new Date(d)}
+ else if(per=='w'){a=new Date(d);a.setDate(d.getDate()-(d.getDay()+1)%7);b=new Date(a);b.setDate(a.getDate()+6)}
+ else if(per=='m'){a=new Date(d.getFullYear(),d.getMonth(),1,12);b=new Date(d.getFullYear(),d.getMonth()+1,0,12)}
+ else{a=new Date(d.getFullYear(),0,1,12);b=new Date(d.getFullYear(),11,31,12)}
+ return [ymd(a),ymd(b)]}
+const dl=ds=>new Date(ds+'T12:00:00').toLocaleDateString('ar-EG');
+function mv(m){const i=S.items.find(x=>x.id==m.id);if(!i)return null;const s=m.q*(m.pr!=null?m.pr:i.price),c=m.q*(m.cs!=null?m.cs:i.cost);return {s,c,p:s-c,i}}
+function repo(){if(!adm())return;
+ const rg={};PER.forEach(x=>rg[x[0]]=range(x[0],RP.d));
+ const outs=S.moves.map(m=>({m,v:mv(m),day:ymd(m.d)})).filter(x=>x.m.t=='out'&&x.v),data={};
+ outs.forEach(x=>{const p=x.m.p||'بدون جهة';(data[p]=data[p]||[]).push(x)});
+ const sum=(arr,per)=>arr.reduce((a,x)=>x.day>=rg[per][0]&&x.day<=rg[per][1]?a+x.v[RP.m]:a,0);
+ const names=Object.keys(data).sort((a,b)=>sum(data[b],'y')-sum(data[a],'y'));
+ Object.assign(RP,{names,data,rg,outs});
+ const cell=(arr,idx,per)=>`<td class="a" style="cursor:pointer;${RP.sel&&RP.sel[0]==idx&&RP.sel[1]==per?'background:var(--acc);color:#1b2330;font-weight:700':''}" onclick="RP.sel=[${idx},'${per}'];repo()">${f(sum(arr,per))}</td>`;
+ const rows=names.map((p,j)=>`<tr><td>${e(p)}</td>${PER.map(x=>cell(data[p],j,x[0])).join('')}</tr>`).join('');
+ const tot=`<tr style="font-weight:700"><td>الإجمالي</td>${PER.map(x=>cell(outs,-1,x[0])).join('')}</tr>`;
+ const lab=[['اليوم',dl(rg.d[0])],['الأسبوع (سبت–جمعة)','من '+dl(rg.w[0])+' إلى '+dl(rg.w[1])],['الشهر',new Date(RP.d+'T12:00:00').toLocaleDateString('ar-EG',{month:'long',year:'numeric'})],['السنة',new Date(RP.d+'T12:00:00').getFullYear()]];
+ $('#app').innerHTML=`<div class="card"><b>قيمة الصادر لكل جهة</b>
+ <div class="mut" style="margin:4px 0 8px">اختار يوم، وهيتحسب اليوم وأسبوعه وشهره وسنته. اضغط على أي رقم تشوف تفاصيله.</div>
+ <div class="sr"><input id="rd" type="date" value="${RP.d}" onchange="RP.d=this.value||ymd(Date.now());RP.sel=null;repo()"><button class="b s" onclick="RP.d=ymd(Date.now());RP.sel=null;repo()">النهارده</button></div>
+ <div>${[['s','بسعر البيع'],['c','بسعر التكلفة'],['p','الربح']].map(([k,t])=>`<button class="ch" style="${RP.m==k?'background:var(--ink);color:#fff':''}" onclick="RP.m='${k}';repo()">${t}</button>`).join('')}</div>
+ ${names.length?`<div style="overflow-x:auto"><table><tr><th>الجهة</th>${PER.map(x=>`<th>${x[1]}</th>`).join('')}</tr>${rows}${tot}</table></div>`:'<div class="mut">مفيش حركات صادر لسه.</div>'}
+ <div class="mut" style="margin-top:8px">${lab.map(l=>l[0]+': '+l[1]).join(' · ')}</div></div><div id="rdt"></div>`;
+ repoDetail()}
+function repoDetail(){if(!RP.sel)return;const [idx,per]=RP.sel,rg=RP.rg[per];
+ const arr=(idx<0?RP.outs:RP.data[RP.names[idx]]||[]).filter(x=>x.day>=rg[0]&&x.day<=rg[1]).sort((a,b)=>a.day<b.day?1:a.day>b.day?-1:0);
+ const t=arr.reduce((a,x)=>a+x.v[RP.m],0),pn_=PER.find(x=>x[0]==per)[1];
+ $('#rdt').innerHTML=`<div class="card"><b>${idx<0?'كل الجهات':e(RP.names[idx])} — ${pn_}</b> <span class="mut">(${arr.length} حركة · ${f(t)} ج)</span>
+ <table><tr><th>التاريخ</th><th>الصنف</th><th>الكمية</th>${idx<0?'<th>الجهة</th>':''}<th>القيمة</th></tr>${arr.map(x=>`<tr><td>${dl(x.day)}</td><td>${e(x.v.i.name)}</td><td>${mq(x.v.i,x.m)}</td>${idx<0?`<td>${e(x.m.p||'—')}</td>`:''}<td class="a">${f(x.v[RP.m])}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">مفيش حركات في الفترة دي.</td></tr>'}</table></div>`}
+
+/* بطاقة الصنف */
+function card(){
+ const i=S.items.find(x=>x.id==sel);
+ if(!i){$('#app').innerHTML=`<div class="card"><b>بطاقة صنف</b><div class="sr"><input id="cs" autocomplete="off" placeholder="اكتب جزء من اسم الصنف أو الكود" oninput="sg('cs','css',srcItems,x=>{sel=x.k;card()})" onkeydown="if(event.key=='Enter'&&SG.css&&SG.css.r[0])sgp('css',0)"><button class="b a" onclick="scanCard()">📷</button></div><div id="css" class="sgl"></div></div>`;$('#cs').focus();return}
+ const ms=S.moves.map((m,k)=>({...m,k})).filter(m=>m.id==i.id).sort((a,b)=>{const x=ymd(a.d),y=ymd(b.d);return x<y?-1:x>y?1:a.k-b.k});let r=0;const outs={},ins={};
+ const rows=ms.map(m=>{const sg=m.t=='in'?1:-1;r+=sg*m.q;const o=m.t=='in'?ins:outs,key=m.p||'بدون جهة';(o[key]=o[key]||{q:0,n:0}).q+=m.q;o[key].n++;
+  return`<tr><td>${new Date(m.d).toLocaleDateString('ar-EG')}</td><td>${m.t=='in'?'وارد':'صادر'}</td><td>${mq(i,m)}</td><td>${e(m.p||'—')}</td><td>${f(r)}</td><td>${adm()?`<button class="b s" style="padding:4px 10px" onclick="editMove(${m.k})">✎</button>`:''}</td></tr>${m.n||m.by?`<tr><td colspan="6" class="mut">${e(m.n||'')}${m.by?' · بواسطة '+e(m.by):''}</td></tr>`:''}`}).reverse().join('');
+ const grp=(o,t)=>Object.keys(o).length?`<div class="card"><b>${t}</b>${Object.keys(o).sort((a,b)=>o[b].q-o[a].q).map(k=>`<div class="row"><span>${e(k)} <span class="mut">(${o[k].n} حركة)</span></span><b>${fq(i,o[k].q)}</b></div>`).join('')}</div>`:'';
+ $('#app').innerHTML=`<div class="card"><h3 style="margin:0">${e(i.name)}</h3><div class="mut">باركود: ${bcs(i).map(x=>e(x.c)+(x.u=='k'&&pk(i)>1?' ('+e(pn(i))+')':'')).join(' · ')}</div>
+ <div class="g2" style="margin-top:10px"><div>الرصيد<div class="big" style="font-size:22px">${fq(i,r)}</div>${pk(i)>1?`<div class="mut">${f(r)} ${e(bu(i))} إجمالي</div>`:''}</div>
+ ${adm()?`<div>${e(bu(i))}: تكلفة ${f(i.cost)} · بيع ${f(i.price)}${pk(i)>1?`<br>${e(pn(i))} (${pk(i)} ${e(bu(i))}): بيع ${f(pp(i))}`:''}<br>قيمة الرصيد ${f(r*i.cost)}</div>`:''}</div>
+ ${adm()?`<button class="b s" onclick="editItem('${i.id}')">تعديل</button>`:''} <button class="b s" onclick="sel=null;card()">صنف آخر</button> <button class="b a" onclick="scanCard()">📷 مسح باركود</button> ${adm()?`<button class="b s" onclick="if(confirm('حذف الصنف؟')){S.items=S.items.filter(x=>x.id!='${i.id}');S.moves=S.moves.filter(x=>x.id!='${i.id}');sel=null;save();go('items')}">حذف</button>`:''}</div>
+ ${grp(outs,'📤 الصنف ده صادر فين')}${grp(ins,'📥 وارد من فين')}
+ <div class="card"><table><tr><th>التاريخ</th><th>النوع</th><th>الكمية</th><th>الجهة</th><th>الرصيد</th><th></th></tr>${rows}</table></div>`}
+function scanCard(){scanInto(c=>{const i=find(c);if(!i){alert('الباركود '+c+' غير مسجل');return}sel=i.id;card()})}
+function editItem(id){if(!adm())return;const i=S.items.find(x=>x.id==id);if(!i)return;
+ $('#app').innerHTML=`<div class="card"><b>تعديل الصنف</b>${itemForm(i,false)}<div class="mut" style="margin-bottom:10px">لتغيير الكمية استخدم وارد/صادر. الحركات القديمة بتفضل بالكمية الأساسية اللي اتسجلت وقتها.</div>
+ <button class="b a" onclick="saveEdit('${id}')">حفظ التعديل</button> <button class="b s" onclick="go('card')">إلغاء</button></div>`;lbl()}
+function saveEdit(id){if(!adm())return;const i=S.items.find(x=>x.id==id),d=readItem();if(!d.name||!d.code)return alert('اكتب الاسم والكود');
+ if(dupe(d,id))return alert('فيه باركود مكرر (في الصنف ده أو في صنف تاني)');Object.assign(i,d);save();go('card')}
+
+/* الاستعلام بالكاميرا */
+function scan(){
+ $('#app').innerHTML=`<div class="card"><b>استعلام عن السعر بالباركود</b><div class="mut">وجّه الكاميرا على الباركود</div><div id="reader"></div><div id="res"></div>
+ <input id="man" placeholder="أو اكتب الباركود" inputmode="numeric" onchange="show(this.value)"></div>`;
+ loadQr().then(()=>{if(view!='scan'||scanner)return;scanner=new Html5Qrcode('reader');scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:140}},t=>{show(t)},()=>{}).catch(x=>$('#res').innerHTML='<p class="low">تعذر تشغيل الكاميرا. اسمح بالوصول للكاميرا.</p>')}).catch(()=>{$('#res').innerHTML='<p class="low">تعذر تحميل ماسح الباركود (محتاج إنترنت أول مرة). اكتب الباركود يدوي.</p>'})}
+function show(c){const i=find(c);$('#res').innerHTML=i?`<div class="card" style="border-color:var(--acc)"><b>${e(i.name)}</b>
+ ${!adm()?'':unitOf(i,c)=='k'?`<div class="big">${f(pp(i))} ج</div><div class="mut">سعر ${e(pn(i))} (${pk(i)} ${e(bu(i))}) · ${e(bu(i))} ${f(i.price)} ج</div>`:`<div class="big">${f(i.price)} ج</div>${pk(i)>1?`<div class="mut">سعر ${e(pn(i))} (${pk(i)} ${e(bu(i))}): ${f(pp(i))} ج</div>`:''}`}
+ <div class="${adm()?'mut':'big'}" style="${adm()?'':'font-size:22px'}">الرصيد: ${fq(i,qty(i.id))}</div></div>`:`<p class="low">الباركود ${e(c)} غير مسجل</p>`}
+function stopScan(){if(scanner){scanner.stop().catch(()=>{});scanner=null}}
+function scanInto(cb){
+ const o=document.createElement('div');
+ o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:50;padding:16px;display:flex;flex-direction:column;justify-content:center';
+ o.innerHTML='<div class="card"><b>وجّه الكاميرا على الباركود</b><div id="rd2"></div><div id="rerr"></div><button class="b s" id="cx" style="width:100%;margin-top:10px">إلغاء</button></div>';
+ document.body.appendChild(o);let sc,done=false;
+ const close=()=>{(sc?sc.stop():Promise.resolve()).catch(()=>{}).then(()=>o.remove())};
+ $('#cx').onclick=close;
+ loadQr().then(()=>{sc=new Html5Qrcode('rd2');
+  sc.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:140}},t=>{if(done)return;done=true;if(navigator.vibrate)navigator.vibrate(60);cb(t);close()},()=>{})
+   .catch(()=>{$('#rerr').innerHTML='<p class="low">تعذر تشغيل الكاميرا. اسمح بالوصول للكاميرا واكتب الكود يدوي.</p>'})})
+ .catch(()=>{$('#rerr').innerHTML='<p class="low">تعذر تحميل الماسح (محتاج إنترنت أول مرة). اكتب الكود يدوي.</p>'})}
+
+/* المستخدمين والصلاحيات */
+async function hp(salt,pw){const str=salt+'|'+pw;
+ if(typeof crypto!=='undefined'&&crypto.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+ let h=5381;for(const c of str)h=((h<<5)+h+c.charCodeAt(0))|0;return 'x'+h}
+async function boot(){
+ if(S.users.length||!cfg.url){gate();pull();return}
+ $('#app').innerHTML='<div class="card">جاري تحميل البيانات...</div>';await pull();gate()}
+function gate(){if(!S.users.length){U=null;return setupScreen()}
+ U=S.users.find(u=>u.id==localStorage.sess)||null;if(!U)return loginScreen();
+ $('#lo').classList.remove('hide');$('#lo').textContent='خروج ('+U.name+')';render()}
+function logout(){localStorage.removeItem('sess');U=null;view='dash';stopScan();$('#lo').classList.add('hide');gate()}
+function authHtml(t,b){$('#nav').innerHTML='';$('#lo').classList.add('hide');$('#app').innerHTML=`<div class="card"><b>${t}</b>${b}</div>`}
+const urlBox=o=>`<details ${o?'open':''} style="margin-top:12px"><summary class="mut">${o?'جهاز تاني؟ اربطه بقاعدة البيانات الأول':'ربط بقاعدة بيانات (لجهاز جديد)'}</summary><input id="u" dir="ltr" value="${e(cfg.url||'')}" placeholder="https://xxxx-default-rtdb.firebaseio.com"><button class="b s" onclick="connect()">ربط</button></details>`;
+async function connect(){cfg.url=$('#u').value.trim().replace(/\/$/,'');localStorage.cfg=JSON.stringify(cfg);await pull();gate()}
+function setupScreen(){authHtml('إنشاء حساب الإدارة (أول مرة)',`<div class="mut" style="margin:6px 0">أنشئ حساب المدير، وبعدها تضيف باقي المستخدمين من الرئيسية.</div><input id="an" placeholder="اسم المدير"><input id="ap" type="password" placeholder="كلمة السر (4 أحرف على الأقل)"><input id="ap2" type="password" placeholder="أعد كتابة كلمة السر"><button class="b a" onclick="mkAdmin()">إنشاء</button>${urlBox(true)}`)}
+async function mkAdmin(){const n=$('#an').value.trim(),p=$('#ap').value;if(!n||p.length<4)return alert('اكتب الاسم وكلمة سر 4 أحرف على الأقل');if(p!=$('#ap2').value)return alert('كلمتا السر غير متطابقتين');
+ const salt=uid(),u={id:uid(),name:n,role:'admin',salt,hash:await hp(salt,p)};S.users=[u];save();localStorage.sess=u.id;gate()}
+function loginScreen(){authHtml('تسجيل الدخول',`<select id="ln">${S.users.map(u=>`<option value="${u.id}">${e(u.name)}</option>`).join('')}</select><input id="lp" type="password" placeholder="كلمة السر" onkeydown="if(event.key=='Enter')doLogin()"><button class="b a" onclick="doLogin()">دخول</button><div id="le" class="low"></div>${urlBox(false)}`)}
+async function doLogin(){const u=S.users.find(x=>x.id==$('#ln').value);if(!u)return;
+ if(await hp(u.salt,$('#lp').value)===u.hash){localStorage.sess=u.id;gate()}else{$('#le').textContent='كلمة السر غلط';$('#lp').value=''}}
+function usersCard(){return `<div class="card"><b>المستخدمين</b>${S.users.map(u=>`<div class="row"><span>${e(u.name)} <span class="mut">(${u.role=='admin'?'إدارة':'موظف'})</span></span><span><button class="b s" style="padding:4px 10px" onclick="uPw('${u.id}')">كلمة السر</button>${u.id!=U.id?` <button class="b s" style="padding:4px 10px" onclick="uDel('${u.id}')">حذف</button>`:''}</span></div>`).join('')}
+ <div class="g2" style="margin-top:10px"><input id="un" placeholder="اسم المستخدم"><input id="up" type="password" placeholder="كلمة السر"></div>
+ <select id="ur"><option value="staff">موظف — وارد/صادر وأرصدة فقط</option><option value="admin">إدارة — كل الصلاحيات</option></select>
+ <button class="b a" onclick="uAdd()">إضافة مستخدم</button></div>`}
+async function uAdd(){if(!adm())return;const n=$('#un').value.trim(),p=$('#up').value;if(!n||p.length<4)return alert('اكتب الاسم وكلمة سر 4 أحرف على الأقل');
+ if(S.users.some(u=>nrm(u.name)==nrm(n)))return alert('الاسم مستخدم بالفعل');
+ const salt=uid();S.users.push({id:uid(),name:n,role:$('#ur').value,salt,hash:await hp(salt,p)});save();dash()}
+async function uPw(id){if(!adm())return;const u=S.users.find(x=>x.id==id),p=prompt('كلمة السر الجديدة لـ '+u.name+' (4 أحرف على الأقل)');if(!p)return;if(p.length<4)return alert('قصيرة جدًا');
+ u.salt=uid();u.hash=await hp(u.salt,p);save();alert('تم تغيير كلمة السر')}
+function uDel(id){if(!adm()||id==U.id)return;const u=S.users.find(x=>x.id==id);if(confirm('حذف المستخدم '+u.name+'؟')){S.users=S.users.filter(x=>x.id!=id);save();dash()}}
+
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+boot();
+</script>
+</body>
+</html>
